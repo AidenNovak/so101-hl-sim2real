@@ -1,5 +1,5 @@
 # [INPUT] STS3215 总线、CamCapture 实时图像、真机配置
-# [OUTPUT] 六轴遥测、等位保持校验与双视角证据
+# [OUTPUT] 六轴遥测、保持与卸力状态校验、双视角证据
 # [POS] 真机标定前的只读适配器
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import fcntl
@@ -89,6 +89,31 @@ def check_hold(rows, targets):
             raise RuntimeError(f"ID{r['id']} 保持漂移 {r['ticks'] - target:+d} ticks")
 
 
+def check_released(samples):
+    # 卸力后的读数只能证明观察窗口内的静止状态，不能证明已有物理支撑。
+    baseline = None
+    for sample in samples:
+        rows = sample["axes"]
+        if [r["id"] for r in rows] != list(range(1, 7)):
+            raise ValueError("六轴状态不完整")
+        if any(r["torque"] or r["error"] or r["status"] for r in rows):
+            raise RuntimeError("卸力或状态异常")
+        ticks = np.array([r["ticks"] for r in rows])
+        if baseline is None:
+            baseline = ticks
+            start = previous = sample["time"]
+            continue
+        delta = ticks - baseline
+        if np.any(abs(delta) > 8):
+            i = int(np.argmax(abs(delta)))
+            raise RuntimeError(f"ID{i + 1} 卸力后位移 {delta[i]:+d} ticks")
+        if not 0 < sample["time"] - previous <= 0.6:
+            raise RuntimeError("采样间断")
+        previous = sample["time"]
+    if baseline is None or previous - start < 2:
+        raise RuntimeError("静止观测不足两秒")
+
+
 def telemetry():
     fd = os.open(C["device"], os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     try:
@@ -170,6 +195,8 @@ def record(seconds):
                 )
     finally:
         writer.release()
+    with open(base + ".jsonl") as log:
+        check_released(row for row in map(json.loads, log) if "axes" in row)
     return base
 
 

@@ -2,8 +2,8 @@
 # SO-101
 policy.py 由 RGB 轮廓生成关节轨迹。
 sim_env.py 运行随机化场景并评测接触和落点。
-real_env.py 读取六轴状态，校验等位保持、图像与轨迹预览。
-test_real_env.py 离线回放保持漂移并验证寄存器解码与告警。
+real_env.py 读取六轴状态，校验等位保持、卸力静止、图像与轨迹预览。
+test_real_env.py 离线回放保持漂移与卸力后位移并验证寄存器解码与告警。
 calib_sim.json 记录俯视投影与分割参数。
 calib_real.json 记录串口参数与待测标定字段。
 dev1.jsonl 记录第一轮开发评测。

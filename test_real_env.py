@@ -1,4 +1,4 @@
-# [INPUT] 六轴保持异常实录与只读适配器
+# [INPUT] 六轴保持和卸力异常实录与只读适配器
 # [OUTPUT] 保持漂移、限值与串口解码回归测试
 # [POS] 离线验证真机自检，不连接总线
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
@@ -6,7 +6,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from real_env import axis_state, check_hold
+from real_env import axis_state, check_hold, check_released
 
 
 class HoldTest(unittest.TestCase):
@@ -87,3 +87,26 @@ class HoldTest(unittest.TestCase):
                 "current": 3,
             },
         )
+
+
+class ReleaseTest(unittest.TestCase):
+    def test_torque_off_while_falling(self):
+        with open("videos/micro_1798703430659777000.jsonl") as log:
+            rows = [
+                {"time": r["t"], "axes": r["axes"]}
+                for r in map(json.loads, log)
+                if r.get("stage") in ("off", "end")
+            ]
+        with self.assertRaisesRegex(RuntimeError, r"ID2 卸力后位移 \+216"):
+            check_released(rows)
+
+    def test_stationary_capture(self):
+        with open("videos/preflight-1798703455897677000.jsonl") as log:
+            samples = [r for r in map(json.loads, log) if "axes" in r]
+        check_released(samples)
+        for incomplete in [[], samples[:2], samples[::5]]:
+            with self.assertRaises(RuntimeError):
+                check_released(incomplete)
+        samples[2]["axes"][4]["torque"] = 1
+        with self.assertRaisesRegex(RuntimeError, "卸力或状态异常"):
+            check_released(samples)

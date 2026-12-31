@@ -4,7 +4,7 @@ Move an upright white rotation_pitch_so101_v1 from the left onto a folded white 
 
 ## Hardware stop
 
-During calibration the wrist moved 151 encoder ticks despite a constant position target. The run stopped before any grasp. The last post-stop recording shows all six axes torque-off. **Do not enable this arm using stored goals.** The cause remains unresolved. Old ticks in `ref_upright.json` use the pre-centering coordinate system. The saved offsets are specific to this unit.
+**The arm tipped forward when the calibration script disabled torque without first confirming mechanical support.** The gripper reached the desk. The last 20 post-event samples show stationary encoders and all torques off. Damage has not been ruled out. Keep the arm offline pending physical inspection and a supported fault recovery procedure. Never replay the stored goals. The old ticks in `ref_upright.json` precede centering and the saved offsets are specific to this unit.
 
 ## Reproduce the simulation
 
@@ -32,7 +32,7 @@ For hardware, count the first unchanged-policy attempt separately. Require visib
 
 ## Inspect hardware evidence
 
-Run `python -m unittest -v test_real_env` offline to replay the hold fault, test each axis against injected faults and check register decoding. The tests do not open a serial device. See [the incident record](REPORT.md#hardware-status) for paired images and telemetry.
+Run `python -m unittest -v test_real_env` offline to replay the wrist drift and post-release motion, test each axis against injected faults and check register decoding. The tests do not open a serial device. See [the incident record](REPORT.md#hardware-status) for paired images and telemetry.
 
 For **read-only** inspection on the experiment Mac, `python real_env.py` reads IDs 1–6 on the configured 1 Mbaud serial device. Use exclusive bus access. Camera capture requires CamCapture on localhost port 19480 with 1920×1080 UGREEN front and iPhone top feeds. Missing measured calibration blocks preview. The repository does not include a live motion runner. The offline check cannot stop a motor.
 
