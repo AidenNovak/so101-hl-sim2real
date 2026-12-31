@@ -1,0 +1,149 @@
+# [INPUT] STS3215 总线、CamCapture 实时图像、真机配置
+# [OUTPUT] 六轴遥测与双视角证据
+# [POS] 真机标定前的只读适配器
+# [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
+import fcntl
+import json
+import os
+import select
+import struct
+import termios
+import time
+import tty
+from urllib.request import urlopen
+
+import cv2
+import numpy as np
+
+with open("calib_real.json") as config:
+    C = json.load(config)
+URL = "http://127.0.0.1:19480/"
+
+
+def read(fd, i, start, size):
+    packet = bytes([i, 4, 2, start, size])
+    termios.tcflush(fd, termios.TCIFLUSH)
+    os.write(fd, b"\xff\xff" + packet + bytes([~sum(packet) & 255]))
+    buf = b""
+    end = time.monotonic() + 0.15
+    while len(buf) < 6 + size:
+        if not select.select([fd], [], [], max(0, end - time.monotonic()))[0]:
+            raise TimeoutError((i, buf.hex()))
+        buf += os.read(fd, 6 + size - len(buf))
+    if buf[:4] != bytes([255, 255, i, size + 2]) or sum(buf[2:]) % 256 != 255:
+        raise OSError(buf.hex())
+    return buf[4], buf[5:-1]
+
+
+def telemetry():
+    fd = os.open(C["device"], os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+    try:
+        fcntl.ioctl(fd, termios.TIOCEXCL)
+        tty.setraw(fd)
+        fcntl.ioctl(fd, 0x80085402, struct.pack("I", C["baud"]))
+        time.sleep(0.15)
+        rows = []
+        for i in range(1, 7):
+            error, data = read(fd, i, 40, 24)
+            rows.append(
+                {
+                    "id": i,
+                    "error": error,
+                    "torque": data[0],
+                    "goal": int.from_bytes(data[2:4], "little"),
+                    "ticks": int.from_bytes(data[16:18], "little"),
+                    "volts": data[22] / 10,
+                    "temp": data[23],
+                }
+            )
+        return rows
+    finally:
+        os.close(fd)
+
+
+def fetch(path):
+    with urlopen(URL + path, timeout=1) as response:
+        return response.read()
+
+
+def frames(previous=None):
+    names = ("ugreen", "iphone")
+    deadline = time.monotonic() + 0.4
+    while time.monotonic() < deadline:
+        status = json.loads(fetch("status"))
+        stamps = [status[n]["lastFrameTimestamp"] for n in names]
+        if (
+            (not previous or all(a > b for a, b in zip(stamps, previous)))
+            and max(stamps) - min(stamps) <= 0.25
+            and 0 <= time.time() - min(stamps) < 0.5
+        ):
+            break
+        time.sleep(0.02)
+    else:
+        raise RuntimeError(("双路帧过期或不同步", stamps, time.time()))
+    images = []
+    for name in names:
+        a = cv2.imdecode(
+            np.frombuffer(fetch(name + "/snapshot.jpg"), np.uint8), cv2.IMREAD_COLOR
+        )
+        if a is None or list(a.shape) != C["shape"]:
+            raise RuntimeError(name)
+        images.append(cv2.cvtColor(a, cv2.COLOR_BGR2RGB))
+    if time.time() - min(stamps) > 0.6:
+        raise RuntimeError("取帧延迟")
+    return images, stamps
+
+
+def record(seconds):
+    base = "videos/preflight-" + str(time.time_ns())
+    writer = cv2.VideoWriter(
+        base + ".mp4", cv2.VideoWriter_fourcc(*"avc1"), 5, (1280, 360)
+    )
+    if not writer.isOpened():
+        raise OSError(base)
+    start = time.monotonic()
+    try:
+        with open(base + ".jsonl", "x") as log:
+            previous = None
+            for i in range(seconds * 5):
+                time.sleep(max(0, start + i / 5 - time.monotonic()))
+                rows = telemetry()
+                print(
+                    json.dumps({"time": time.time(), "axes": rows}),
+                    file=log,
+                    flush=True,
+                )
+                if any(row["temp"] >= C["stop_c"] or row["error"] for row in rows):
+                    raise RuntimeError("温度或舵机状态异常")
+                images, stamps = frames(previous)
+                previous = stamps
+                print(
+                    json.dumps({"frame": i, "timestamps": stamps}), file=log, flush=True
+                )
+                writer.write(
+                    cv2.cvtColor(
+                        cv2.resize(np.hstack(images), (1280, 360)), cv2.COLOR_RGB2BGR
+                    )
+                )
+    finally:
+        writer.release()
+    return base
+
+
+def preview():
+    import policy
+
+    rows = telemetry()
+    if any(row["temp"] >= C["stop_c"] or row["error"] for row in rows):
+        raise RuntimeError("温度或舵机状态异常")
+    missing = [key for key, value in C.items() if value is None]
+    if missing:
+        raise RuntimeError(("缺少实测标定", missing))
+    images, _ = frames()
+    ticks = np.array([row["ticks"] for row in rows])
+    q = (ticks - C["zero_ticks"]) * C["directions"] * (2 * np.pi / 4096)
+    return list(policy.plan(*images, q, C))
+
+
+if __name__ == "__main__":
+    print(json.dumps(telemetry()))
