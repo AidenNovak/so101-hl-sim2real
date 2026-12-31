@@ -36,6 +36,12 @@ Run `python -m unittest -v test_real_env` offline to replay the wrist drift and 
 
 For **read-only** inspection on the experiment Mac, `python real_env.py` reads IDs 1–6 on the configured 1 Mbaud serial device. Use exclusive bus access. Camera capture requires CamCapture on localhost port 19480 with 1920×1080 UGREEN front and iPhone top feeds. Missing measured calibration blocks preview. The repository does not include a live motion runner. The offline check cannot stop a motor.
 
+## Trial video processing
+
+Only after a complete evaluation, run `python trial_video.py` in the Git checkout. The expected `real_eval.jsonl` has one row per trial in order. Each row supplies `trial` (trial_1 through trial_10), `commit` (full Git ID), `policy_sha256`, `video` (videos/real_trial_01.mp4 through videos/real_trial_10.mp4), and `passed` (boolean), alongside telemetry and the visual verdict. Rows with `trial` equal to `reset` are excluded. Keep zero-shot evidence separate.
+
+The encoder expects equal-width 16:9 views side by side. It checks policy bytes at the recorded commit, rejects duplicate clips and includes failed trials. The 4× H.264 yuv420p output must fit 120 s and stay below 35 MB. It never overwrites an existing montage. It uses the recorded verdicts and cannot independently validate a physical result. No formal hardware clips or montage exist for this run.
+
 ## Recorded results
 
 [Report and iteration history](REPORT.md) · [All simulation trials](holdout.jsonl)
