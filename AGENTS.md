@@ -9,6 +9,9 @@ dev1.jsonl 记录第一轮开发评测。
 dev2.jsonl 记录第二轮开发评测。
 freeze.sha256 固定策略、仿真标定与运动库版本。
 holdout.jsonl 记录独立评测。
+ref_upright.json 记录归中前直立与低趴参考。
+homing_backup.json 记录六轴原偏移和写入值。
+homing_readback.json 记录归中后刻度、锁与卸力状态。
 initial.json 记录六轴只读状态。
 videos/ 存放双路 MP4 与真机预检时间序列。
 REPORT.md 汇总证据与测试边界。

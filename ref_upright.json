@@ -1,0 +1,9 @@
+{
+  "description": "User-held upright reference pose (straight up upper/lower arm, gripper forward closed, torque=0)",
+  "ticks": [973, 176, 2621, 231, 1102, 3760],
+  "resting_desk_ticks": [965, 1519, 2130, 3009, 1102, 3760],
+  "approximate_upright_q_rad": [0.0, -0.24, -1.50, 1.50, 0.0, -0.15],
+  "front_image": "videos/ref_upright_front.jpg",
+  "top_image": "videos/ref_upright_top.jpg",
+  "notes": "ID4 wraps across 0/4096 between upright (231) and resting desk (3009); check ST3215 Homing_Offset centering to 2048 before crossing 0/4096!"
+}

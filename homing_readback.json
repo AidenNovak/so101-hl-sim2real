@@ -1,0 +1,65 @@
+{
+  "timestamp": 1798702950.003417,
+  "axes": [
+    {
+      "id": 1,
+      "offset_raw": 3038,
+      "offset": -990,
+      "ticks": 2048,
+      "torque": 0,
+      "lock": 1,
+      "temp": 35,
+      "volts": 12.2
+    },
+    {
+      "id": 2,
+      "offset_raw": 3835,
+      "offset": -1787,
+      "ticks": 2049,
+      "torque": 0,
+      "lock": 1,
+      "temp": 41,
+      "volts": 12.2
+    },
+    {
+      "id": 3,
+      "offset_raw": 3398,
+      "offset": -1350,
+      "ticks": 2049,
+      "torque": 0,
+      "lock": 1,
+      "temp": 35,
+      "volts": 12.2
+    },
+    {
+      "id": 4,
+      "offset_raw": 3780,
+      "offset": -1732,
+      "ticks": 2049,
+      "torque": 0,
+      "lock": 1,
+      "temp": 34,
+      "volts": 12.1
+    },
+    {
+      "id": 5,
+      "offset_raw": 2909,
+      "offset": -861,
+      "ticks": 2048,
+      "torque": 0,
+      "lock": 1,
+      "temp": 36,
+      "volts": 12.1
+    },
+    {
+      "id": 6,
+      "offset_raw": 1797,
+      "offset": 1797,
+      "ticks": 2048,
+      "torque": 0,
+      "lock": 1,
+      "temp": 42,
+      "volts": 12.2
+    }
+  ]
+}
