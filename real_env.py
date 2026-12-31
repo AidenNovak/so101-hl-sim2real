@@ -1,5 +1,5 @@
 # [INPUT] STS3215 总线、CamCapture 实时图像、真机配置
-# [OUTPUT] 六轴遥测与双视角证据
+# [OUTPUT] 六轴遥测、等位保持校验与双视角证据
 # [POS] 真机标定前的只读适配器
 # [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
 import fcntl
@@ -23,16 +23,70 @@ URL = "http://127.0.0.1:19480/"
 def read(fd, i, start, size):
     packet = bytes([i, 4, 2, start, size])
     termios.tcflush(fd, termios.TCIFLUSH)
-    os.write(fd, b"\xff\xff" + packet + bytes([~sum(packet) & 255]))
+    request = b"\xff\xff" + packet + bytes([~sum(packet) & 255])
+    if os.write(fd, request) != len(request):
+        raise OSError("串口读请求不完整")
     buf = b""
     end = time.monotonic() + 0.15
     while len(buf) < 6 + size:
         if not select.select([fd], [], [], max(0, end - time.monotonic()))[0]:
             raise TimeoutError((i, buf.hex()))
-        buf += os.read(fd, 6 + size - len(buf))
+        chunk = os.read(fd, 6 + size - len(buf))
+        if not chunk:
+            raise OSError("串口断开")
+        buf += chunk
     if buf[:4] != bytes([255, 255, i, size + 2]) or sum(buf[2:]) % 256 != 255:
         raise OSError(buf.hex())
     return buf[4], buf[5:-1]
+
+
+def axis_state(fd, i):
+    error, data = read(fd, i, 31, 40)
+
+    def word(address):
+        return int.from_bytes(data[address - 31 : address - 29], "little")
+
+    return {
+        "id": i,
+        "error": error,
+        "offset": word(31),
+        "mode": data[2],
+        "torque": data[9],
+        "acc": data[10],
+        "goal": word(42),
+        "speed": word(46),
+        "limit": word(48),
+        "lock": data[24],
+        "ticks": word(56),
+        "load": word(60) & 1023,
+        "volts": data[31] / 10,
+        "temp": data[32],
+        "status": data[34],
+        "current": word(69) & 32767,
+    }
+
+
+def check_hold(rows, targets):
+    # 等位自检独立于运动行程。对照主机锁存值，以免错误目标掩盖漂移。
+    if [r["id"] for r in rows] != list(range(1, 7)) or len(targets) != 6:
+        raise ValueError("六轴状态不完整")
+    for r, target in zip(rows, targets):
+        if (
+            r["error"]
+            or r["status"]
+            or r["mode"]
+            or r["lock"] != 1
+            or not 10 <= r["temp"] < C["stop_c"]
+            or not 11.3 <= r["volts"] <= 12.8
+            or r["current"] >= 150
+            or r["load"] >= 600
+            or (r["torque"], r["acc"], r["speed"], r["limit"]) != (1, 15, 160, 650)
+            or not 1200 <= target <= 2900
+            or r["goal"] != target
+        ):
+            raise RuntimeError(("等位自检异常", r))
+        if abs(r["ticks"] - target) > 8:
+            raise RuntimeError(f"ID{r['id']} 保持漂移 {r['ticks'] - target:+d} ticks")
 
 
 def telemetry():
@@ -42,21 +96,7 @@ def telemetry():
         tty.setraw(fd)
         fcntl.ioctl(fd, 0x80085402, struct.pack("I", C["baud"]))
         time.sleep(0.15)
-        rows = []
-        for i in range(1, 7):
-            error, data = read(fd, i, 40, 24)
-            rows.append(
-                {
-                    "id": i,
-                    "error": error,
-                    "torque": data[0],
-                    "goal": int.from_bytes(data[2:4], "little"),
-                    "ticks": int.from_bytes(data[16:18], "little"),
-                    "volts": data[22] / 10,
-                    "temp": data[23],
-                }
-            )
-        return rows
+        return [axis_state(fd, i) for i in range(1, 7)]
     finally:
         os.close(fd)
 
@@ -113,7 +153,10 @@ def record(seconds):
                     file=log,
                     flush=True,
                 )
-                if any(row["temp"] >= C["stop_c"] or row["error"] for row in rows):
+                if any(
+                    row["temp"] >= C["stop_c"] or row["error"] or row["status"]
+                    for row in rows
+                ):
                     raise RuntimeError("温度或舵机状态异常")
                 images, stamps = frames(previous)
                 previous = stamps
@@ -134,7 +177,7 @@ def preview():
     import policy
 
     rows = telemetry()
-    if any(row["temp"] >= C["stop_c"] or row["error"] for row in rows):
+    if any(row["temp"] >= C["stop_c"] or row["error"] or row["status"] for row in rows):
         raise RuntimeError("温度或舵机状态异常")
     missing = [key for key, value in C.items() if value is None]
     if missing:

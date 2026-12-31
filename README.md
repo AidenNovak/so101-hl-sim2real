@@ -2,6 +2,10 @@
 
 Move an upright white rotation_pitch_so101_v1 from the left onto a folded white pad on the right. This is a manipulation experiment inspired by [@Trinkle23897](https://x.com/Trinkle23897/status/2138391328027443515) and @sharpricha65871. It does not establish locomotion performance. Credit to TheRobotStudio SO-ARM100/SO-101 and Hugging Face LeRobot. The MJCF and required STL files are bundled under model/ with their upstream license.
 
+## Hardware stop
+
+During calibration the wrist moved 151 encoder ticks despite a constant position target. The run stopped before any grasp. The last post-stop recording shows all six axes torque-off. **Do not enable this arm using stored goals.** The cause remains unresolved. Old ticks in `ref_upright.json` use the pre-centering coordinate system. The saved offsets are specific to this unit.
+
 ## Reproduce the simulation
 
 From the repository root on macOS with Python 3.12 and a working OpenGL context, run
@@ -26,7 +30,11 @@ Pass requires peak base height ≥45 mm, final pad contact, upright local Z dot 
 
 For hardware, count the first unchanged-policy attempt separately. Require visible separation from the desk during transport, release, and an upright footprint entirely inside the observed pad for one second after withdrawal. Both views and calibrated visual measurements must agree. Preserve failures and flag missing evidence. After final freeze, count ten consecutive trials from fresh PARK images, excluding separately labeled randomized resets from scoring. Target ≥9/10. Stop on an unrecoverable physical fault. No hardware success is claimed here.
 
-real_env.py is a macOS read-only inspection tool for CamCapture on port 19480. Missing real calibration blocks preview. See REPORT.md for evidence and limitations.
+## Inspect hardware evidence
+
+Run `python -m unittest -v test_real_env` offline to replay the hold fault, test each axis against injected faults and check register decoding. The tests do not open a serial device. See [the incident record](REPORT.md#hardware-status) for paired images and telemetry.
+
+For **read-only** inspection on the experiment Mac, `python real_env.py` reads IDs 1–6 on the configured 1 Mbaud serial device. Use exclusive bus access. Camera capture requires CamCapture on localhost port 19480 with 1920×1080 UGREEN front and iPhone top feeds. Missing measured calibration blocks preview. The repository does not include a live motion runner. The offline check cannot stop a motor.
 
 ## Recorded results
 
