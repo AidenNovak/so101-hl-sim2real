@@ -27,3 +27,9 @@ Pass requires peak base height ≥45 mm, final pad contact, upright local Z dot 
 For hardware, count the first unchanged-policy attempt separately. Require visible separation from the desk during transport, release, and an upright footprint entirely inside the observed pad for one second after withdrawal. Both views and calibrated visual measurements must agree. Preserve failures and flag missing evidence. After final freeze, count ten consecutive trials from fresh PARK images, excluding separately labeled randomized resets from scoring. Target ≥9/10. Stop on an unrecoverable physical fault. No hardware success is claimed here.
 
 real_env.py is a macOS read-only inspection tool for CamCapture on port 19480. Missing real calibration blocks preview. See REPORT.md for evidence and limitations.
+
+## Recorded results
+
+[Report and iteration history](REPORT.md) · [All simulation trials](holdout.jsonl)
+
+Simulation passed 20/20 at `e0b8abfb97cac32814b76272ed99e280f450586d` with policy SHA-256 `6ac3e92e66fdd6b238a7dd026b839072fd506b00cfe7f9052ee9effd8440e8de`. Zero-shot and all ten physical trials remain unrun. Post-attempt edits total zero. No physical success rate is available.

@@ -12,4 +12,15 @@ holdout.jsonl 记录独立评测。
 initial.json 记录六轴只读状态。
 videos/ 存放双路 MP4 与真机预检时间序列。
 REPORT.md 汇总证据与测试边界。
+control.py 提供关节逆解、开度和限速插值。
+desk_sim.py 构建本地 MuJoCo 场景。
+model/ 包含 MJCF、必要网格与上游许可。
+requirements.txt 固定仿真依赖。
+README.md 定义复现步骤与验收标准。
+legacy/ 保存旧布局报告、校验和与评测。
+dev3.jsonl 记录新布局初测。
+dev4.jsonl 记录限速与全轮廓评分开发集。
+preflight.json 记录重新上电后的只读状态。
+final_telemetry.json 记录结束时六轴状态。
+rest_pixels.json 记录休息位双路时间戳和像素中心。
 [PROTOCOL]: 变更时更新此头部，然后检查 AGENTS.md
