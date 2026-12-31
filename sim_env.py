@@ -23,7 +23,7 @@ def setup(seed):
     body = m.body("white_part")
     body.mass[:] *= mass
     body.inertia[:] *= mass
-    for name in ("wp_base", "wp_cradle", "wp_ears"):
+    for name in ("wp_base", "wp_cradle", "wp_ear_outer", "wp_ear_inner"):
         m.geom(name).friction[0] *= friction
     d = mj.MjData(m)
     mj.mj_setConst(m, d)

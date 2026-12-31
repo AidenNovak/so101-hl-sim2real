@@ -344,19 +344,20 @@ def build_real_desk_model(seed: int = 0):
         mass="0.006",
         friction="0.95 0.004 0.0002",
     )
-    # 3) Two upright 4-hole ears at y = -16 mm (left & right along X after Ry(-90°): x = ±14 mm, thickness ~6mm, height z=15..59mm)
-    # Wait: in STL, ears are at X=[-15..0] -> z=[45..59.8], Y=[0.2..56.4] -> y=[-42..+14], Z=[-12..+12] -> x=[-12..+12]!
-    # Actually let's place the graspable central upright ear/bridge cleanly matching the STL bounds!
-    # At X > -45 (z > 15mm): Y in [0.2, 56.4] -> local y in [-42.1, +14.1], Z in [-12, +12] -> local x in [-12, +12]
-    geom(
-        part,
-        (0, -14, 37.0),
-        (11.5, 22, 22.0),
-        name="wp_ears",
-        group="3",
-        mass="0.009",
-        friction="1.10 0.005 0.0002",
-    )
+    # Ry(-90°) 后长轴为局部 Y。用 z=36 mm 截面拟合夹持区，保留两耳间隙。
+    for name, low, high in (
+        ("wp_ear_outer", -42.1, -30.8),
+        ("wp_ear_inner", 2.9, 14.1),
+    ):
+        geom(
+            part,
+            (0, (low + high) / 2, 42.4),
+            (10.56, (high - low) / 2, 17.4),
+            name=name,
+            group="3",
+            mass="0.0045",
+            friction="1.10 0.005 0.0002",
+        )
 
     model = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
     layout = {

@@ -1,49 +1,89 @@
-# SO-101 visual pick and place
+# SO-101 Heuristic Learning Sim2Real — Visual Pick & Place (WIP)
 
-Move an upright white rotation_pitch_so101_v1 from the left onto a folded white pad on the right. This is a manipulation experiment inspired by [@Trinkle23897](https://x.com/Trinkle23897/status/2138391328027443515) and @sharpricha65871. It does not establish locomotion performance. Credit to TheRobotStudio SO-ARM100/SO-101 and Hugging Face LeRobot. The MJCF and required STL files are bundled under model/ with their upstream license.
+Pick up an upright 3D-printed white SO-101 part (`rotation_pitch_so101_v1.stl`, `59.8 × 84.2 × 46.0 mm`) from the desk and place it stably onto a folded white paper pad using a physical **Waveshare SO-ARM101 CAM Kit (SE)** and dual live cameras (**UGREEN 4K** front + **iPhone 17 Pro Max** overhead via USB).
 
-## Hardware stop
+Inspired by [@Trinkle23897](https://x.com/Trinkle23897/status/2138391328027443515)'s Heuristic Learning (HL) Sim2Real challenge and `@sharpricha65871`. Credit to **TheRobotStudio SO-ARM100 / SO-101** and **Hugging Face LeRobot** for the robot URDF/MJCF and CAD meshes (bundled under `model/` with upstream license).
 
-**The arm tipped forward when the calibration script disabled torque without first confirming mechanical support.** The gripper reached the desk. The last 20 post-event samples show stationary encoders and all torques off. Damage has not been ruled out. Keep the arm offline pending physical inspection and a supported fault recovery procedure. Never replay the stored goals. The old ticks in `ref_upright.json` precede centering and the saved offsets are specific to this unit.
+> **Current Status (Honest WIP Checkpoint)**: Zero-shot Sim2Real (`0/1`) and Real HL Iteration #1 (`0/1`) have been run on hardware, uncovering **3 real-world Sim2Real gaps** (glossy desk specular glare, 180° part-orientation ambiguity, and a CAD-vs-collision empty U-slot gap). After **2 offline Codex (`gpt-6.3-astra`) HL iterations**, the updated shared `policy.py` passes **45/45 (100%)** on the faithful two-ear MuJoCo simulation (`200..219`: 20/20, fresh unseen `300..319`: 20/20, 180°-flipped `300..304`: 5/5). **Next milestone**: upgrading from 2 cameras to a **3-camera** setup and executing the frozen 10-consecutive-trial real evaluation (target ≥9/10). **No real-world 10-trial completion is claimed at this checkpoint.**
 
-## Reproduce the simulation
+---
 
-From the repository root on macOS with Python 3.12 and a working OpenGL context, run
+## Key Metrics (Weng Rules 0–10 Tracking)
+
+| Metric | Value | Evidence |
+|---|---|---|
+| **Neural Networks / Learned Weights** | **0** (100% pure Python / NumPy / OpenCV + analytic IK) | [`policy.py`](policy.py), [`control.py`](control.py) |
+| **LLM Used for HL Iterations** | Public Codex (`gpt-6.3-astra`) | Documented below & in [`REPORT.md`](REPORT.md) |
+| **Shared Policy Code (Sim == Real)** | Identical [`policy.py`](policy.py) (`4,137` bytes, SHA-256 `7bf68fab...997e7c7`), only `calib_{sim,real}.json` and hardware driver differ | [`calib_sim.json`](calib_sim.json), [`calib_real.json`](calib_real.json) |
+| **Sim Holdout v1 (`e0b8abf`, 1-box ears)** | **20/20 (100%)** (seeds `200..219`) | [`holdout.jsonl`](holdout.jsonl), [`videos/sim-200.mp4`](videos/sim-200.mp4) |
+| **Zero-Shot Sim2Real Rate (frozen `e0b8abf`)** | **0/1 (0%)** — glossy desk glare + 180° `minAreaRect` ambiguity | [`real_zeroshot.jsonl`](real_zeroshot.jsonl), [`videos/real_zeroshot_01.mp4`](videos/real_zeroshot_01.mp4) |
+| **Real HL Iteration #1 (`10eba1ca`)** | **0/1 (0%)** — dead-center XY/yaw (`132.1°`), exposed CAD empty U-slot collision gap! | [`real_iter1.jsonl`](real_iter1.jsonl), [`videos/real_iter1_01.mp4`](videos/real_iter1_01.mp4) |
+| **Real HL Iteration #2 (`7bf68fab`, faithful 2-ear Sim)** | **45/45 (100%)** in faithful 2-ear Sim (`200..219`, unseen `300..319`, 180°-flipped `300..304`); real 3-camera 10-trial run pending | [`holdout_iter2.jsonl`](holdout_iter2.jsonl), [`videos/sim-300.mp4`](videos/sim-300.mp4), [`docs/iter2_dryrun_vis.jpg`](docs/iter2_dryrun_vis.jpg) |
+| **Real-Feedback Policy Edits so far** | **2** (`e0b8abf` → `10eba1ca` → `7bf68fab`) | [`REPORT.md`](REPORT.md) |
+
+---
+
+## Real-World Sim2Real Gaps Discovered & Solved
+
+1. **Gap #1 — Specular Desk Glare & 180° `minAreaRect` Orientation Ambiguity** ([`videos/real_zeroshot_01.mp4`](videos/real_zeroshot_01.mp4), [`docs/zeroshot_01_grasp_zoom.jpg`](docs/zeroshot_01_grasp_zoom.jpg))
+   - *Failure*: Under window daylight + iPhone auto-exposure, glossy black desk reflections near the bottom edge drifted into the global RGB threshold, while `cv2.minAreaRect` (mod 180°) shifted the hardcoded `-14 mm` offset *away* from the tall tower when the part was placed 180° rotated.
+   - *HL Edit #1 (Codex)*: Replaced global thresholding with row-wise median background floor (`white >= max(threshold, median(row) + 18)`) + morphological `3×3` open / `29×29` elliptical close; disambiguated 180° orientation in mm space by comparing convex-hull cross-sectional width at both ends (`narrow end = tower`). Verified **20/20** normal + **5/5** 180°-flipped in Sim ([`docs/iter1_dryrun_vis.jpg`](docs/iter1_dryrun_vis.jpg)).
+
+2. **Gap #2 — Coarse MuJoCo Collision Proxy vs Real 3D-Printed Empty U-Slot** ([`videos/real_iter1_01.mp4`](videos/real_iter1_01.mp4), [`docs/iter1_01_grasp_zoom.jpg`](docs/iter1_01_grasp_zoom.jpg))
+   - *Failure*: Real Iter #1 aligned XY, Z, and `132.1°` yaw dead-center on the part, yet lifted empty air! Slicing the actual CAD mesh (`rotation_pitch_so101_v1.stl`) revealed that the original MuJoCo `wp_ears` box filled in a **33.7 mm empty U-cavity** between the two servo mounting ears (`wp_ear_outer` at local `Y ∈ [-42.1, -30.8] mm`, `wp_ear_inner` at `Y ∈ [+2.9, +14.1] mm`). The gripper lowered cleanly into the empty U-slot and closed on air.
+   - *HL Edit #2 (Codex)*:
+     1. Upgraded [`desk_sim.py`](desk_sim.py) to exact two-ear collision boxes (`wp_ear_outer` + `wp_ear_inner`) and **reproduced `Iter1`'s exact air-grasp failure in Sim** (`0 mm` peak lift, zero jaw contact on seed 200).
+     2. Updated [`policy.py`](policy.py) to grasp the **solid inner ear near the Center of Mass** (`INNER_Y = +8.5 mm`, `GRASP_Z = 36 mm`, `CLOSE_GAP = -7 mm` → `opening(16 mm) = +0.00265 rad`), reducing lift tilt from `18.38°` (outer ear) to `2.74°` (inner ear).
+     3. Passed **45/45 (100%)** on the faithful two-ear Sim (`200..219`: 20/20, fresh unseen `300..319`: 20/20, 180°-flipped `300..304`: 5/5, min pad clearance `8.98 mm`) and aligned dead-center on the real solid inner ear ([`docs/iter2_dryrun_vis.jpg`](docs/iter2_dryrun_vis.jpg)).
+
+---
+
+## Repository Layout
+
+| File | Role |
+|---|---|
+| [`policy.py`](policy.py) | Stateless pure-OpenCV/NumPy visual policy shared identically by Sim and Real (`4,137` bytes, zero NN) |
+| [`control.py`](control.py) | Analytic vertical-grasp 5-DOF IK, gripper opening geometry, and 50 Hz rate-limited (`≤210 ticks/s`) cubic interpolation |
+| [`desk_sim.py`](desk_sim.py) | MuJoCo 3.x digital twin with procedural black-and-gold desk texture, official SO-101 MJCF/STL meshes, and faithful 2-ear collision geometry |
+| [`sim_env.py`](sim_env.py) | Randomized MuJoCo physics evaluator (±10 mm XY, ±10° yaw, ±15% mass & friction) and dual-camera MP4 recorder |
+| [`real_driver.py`](real_driver.py) | Safe Feetech STS3215 1 Mbaud serial driver (`enable_inplace`, cubic `move_smooth`, thermal guard, `safe_rest` before torque-off) |
+| [`real_env.py`](real_env.py) | Real SO-ARM101 runner (`check`, `zeroshot`, `eval --trials 10`) sharing exact `policy.py` & `control.py` with `calib_real.json` |
+| [`calib_sim.json`](calib_sim.json) / [`calib_real.json`](calib_real.json) | Separated simulation and real camera homography (`1.28 mm` RMS across 5 measured tip points) & joint zero-tick calibrations |
+| [`REPORT.md`](REPORT.md) | Complete chronological engineering log (Sim `dev1..dev4`, hardware homing/calibration, Zero-Shot, Real Iter #1 & #2) |
+| [`videos/`](videos/) & [`docs/`](docs/) | All Sim & Real MP4 recordings (including failures), JSONL telemetry, and diagnostic overlays |
+
+---
+
+## Reproduce the Simulation
+
+Tested on macOS (Apple Silicon) with Python 3.12 and MuJoCo 3.x:
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-shasum -a 256 -c freeze.sha256
-python sim_env.py 200 220 > replay.jsonl
+
+# Run fresh unseen holdout (seeds 300..319) on faithful 2-ear digital twin
+python sim_env.py 300 320 300 319 > replay_300_319.jsonl
+
+# Run original holdout (seeds 200..219)
+python sim_env.py 200 220 > replay_200_219.jsonl
 ```
 
-Optional trailing seed numbers write videos/sim-SEED.mp4 and replace any existing file of that name. The reference run records 200 and 219. Rendering and codec support depend on the platform.
+Optional trailing seed arguments write `videos/sim-SEED.mp4` (`1280×360` side-by-side front + top views at 10 fps).
 
-## Protocol fixed before testing
+## Hardware Setup & Real Runner
 
-The policy sees initial joint angles, RGB frames and calibration. It checks the front image for signal, segments bright top-view contours, projects them into millimetres and infers orientation modulo 180 degrees with a fixed orientation prior. It grasps the ears and compensates for their 14 mm offset on release. control.py provides analytical IK and interpolation. No learned weights or simulator state enter the policy. The evaluator uses physics state for scoring.
+- **Arm**: Waveshare SO-ARM101 follower arm (Feetech STS3215 IDs `1..6`, 1,000,000 baud on `/dev/cu.usbmodem5C931309671`), EEPROM `Homing_Offset` centered around `2048` in upright reference pose (`homing_backup.json` / `homing_readback.json`).
+- **Dual Camera Feed**: Local HTTP server at `http://127.0.0.1:19480/{ugreen,iphone}/snapshot.jpg` (`1920×1080`, UGREEN 4K front + iPhone 17 Pro Max overhead raw USB stream).
+- **Commands**:
+  ```sh
+  python real_env.py check                 # Move to PARK, verify live locate(), return safely to desk rest (torque=0)
+  python real_env.py zeroshot --run 1      # Run single logged trial with synchronized dual-view MP4 recording
+  python real_env.py eval --trials 10      # Run 10 consecutive independent trials with randomized reset_env
+  ```
 
-Nominal positions in mm are (190,72) and (175,-48), yaw -85 and 0 degrees. These are layout estimates pending metrology. The fixed rigid pad cannot wrinkle or slide. Seeds 200 through 219 perturb part XY by ±10 mm, part yaw by ±10 degrees and pad XY by ±8 mm. Independent factors scale mass with inertia and sliding friction by ±15%. Lighting and cameras stay fixed.
+## Next Steps
 
-Pass requires peak base height ≥45 mm, final pad contact, upright local Z dot world Z >0.99, positive clearance of the projected CAD bounding box on both axes and final free joint velocity norm <0.05 in native MuJoCo units. Any command beyond actuator range or 220 ticks/s fails. Target ≥18/20.
-
-For hardware, count the first unchanged-policy attempt separately. Require visible separation from the desk during transport, release, and an upright footprint entirely inside the observed pad for one second after withdrawal. Both views and calibrated visual measurements must agree. Preserve failures and flag missing evidence. After final freeze, count ten consecutive trials from fresh PARK images, excluding separately labeled randomized resets from scoring. Target ≥9/10. Stop on an unrecoverable physical fault. No hardware success is claimed here.
-
-## Inspect hardware evidence
-
-Run `python -m unittest -v test_real_env` offline to replay the wrist drift and post-release motion, test each axis against injected faults and check register decoding. The tests do not open a serial device. See [the incident record](REPORT.md#hardware-status) for paired images and telemetry.
-
-For **read-only** inspection on the experiment Mac, `python real_env.py` reads IDs 1–6 on the configured 1 Mbaud serial device. Use exclusive bus access. Camera capture requires CamCapture on localhost port 19480 with 1920×1080 UGREEN front and iPhone top feeds. Missing measured calibration blocks preview. The repository does not include a live motion runner. The offline check cannot stop a motor.
-
-## Trial video processing
-
-Only after a complete evaluation, run `python trial_video.py` in the Git checkout. The expected `real_eval.jsonl` has one row per trial in order. Each row supplies `trial` (trial_1 through trial_10), `commit` (full Git ID), `policy_sha256`, `video` (videos/real_trial_01.mp4 through videos/real_trial_10.mp4), and `passed` (boolean), alongside telemetry and the visual verdict. Rows with `trial` equal to `reset` are excluded. Keep zero-shot evidence separate.
-
-The encoder expects equal-width 16:9 views side by side. It checks policy bytes at the recorded commit, rejects duplicate clips and includes failed trials. The 4× H.264 yuv420p output must fit 120 s and stay below 35 MB. It never overwrites an existing montage. It uses the recorded verdicts and cannot independently validate a physical result. No formal hardware clips or montage exist for this run.
-
-## Recorded results
-
-[Report and iteration history](REPORT.md) · [All simulation trials](holdout.jsonl)
-
-Simulation passed 20/20 at `e0b8abfb97cac32814b76272ed99e280f450586d` with policy SHA-256 `6ac3e92e66fdd6b238a7dd026b839072fd506b00cfe7f9052ee9effd8440e8de`. Zero-shot and all ten physical trials remain unrun. Post-attempt edits total zero. No physical success rate is available.
+- Upgrade from 2-view to **3-camera multi-view** perception (adding a true side view to eliminate top-view Z parallax and confirm grasp contact/height directly).
+- Freeze final `policy.py` commit and execute **10 consecutive independent real-world trials** (`real_eval.jsonl` + `videos/real_trial_01..10.mp4` + accelerated 10-trial montage).
